@@ -56,6 +56,8 @@ interface EpubLocationEvent {
     index?: number
     href?: string
     cfi?: string
+    /** epubjs 给出的「章节内」百分比（0–1），不是全书进度 */
+    percentage?: number
   }
 }
 
@@ -333,8 +335,11 @@ class EpubReaderEngine implements ReaderEngine {
 
     const index = start?.index ?? 0
     const total = this.spineLength || 1
-    // M0 用 spine 位置粗估全书进度；M1 换成 locations 精确值。
-    const percentage = clampPercentage((index + 1) / total)
+    // 全书进度 = (已读完的章节数 + 当前章节内位置) / 总章节数。
+    // 用章节内百分比做加权，进度在章内也能连续增长，而不是一章跳一格。
+    // 这仍是估算（各章篇幅不等时会有偏差），精确值需要 locations 生成，列在 M2。
+    const withinChapter = clampPercentage(start?.percentage ?? 0)
+    const percentage = clampPercentage((index + withinChapter) / total)
     const label = findChapterLabel(this.toc, start?.href ?? '')
 
     const next: ReaderLocation = label

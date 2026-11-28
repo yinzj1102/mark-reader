@@ -13,6 +13,7 @@ const record = vi.hoisted(() => ({
   displayTargets: [] as Array<string | undefined>,
   failTargets: new Set<string>(),
   relocatedHandlers: [] as Array<(payload: unknown) => void>,
+  payload: null as unknown,
   renditionDestroyed: 0,
   bookDestroyed: 0,
   resizeCalls: [] as Array<[number, number]>,
@@ -26,8 +27,11 @@ vi.mock('epubjs', () => {
         if (target && record.failTargets.has(target)) throw new Error('invalid cfi')
         record.displayTargets.push(target)
         const cfi = target ?? 'epubcfi(/6/2!/4/2)'
+        const payload = record.payload ?? {
+          start: { index: 0, href: 'text/ch1.xhtml', cfi, percentage: 0 },
+        }
         for (const handler of record.relocatedHandlers) {
-          handler({ start: { index: 0, href: 'text/ch1.xhtml', cfi } })
+          handler(payload)
         }
       },
       next: async () => {},
@@ -83,6 +87,7 @@ beforeEach(() => {
   record.displayTargets.length = 0
   record.failTargets.clear()
   record.relocatedHandlers.length = 0
+  record.payload = null
   record.renditionDestroyed = 0
   record.bookDestroyed = 0
   record.resizeCalls.length = 0
@@ -113,8 +118,8 @@ describe('ReaderEngine — 事件订阅', () => {
 
     const last = seen.at(-1)
     expect(last?.chapterLabel).toBe('第一章')
-    // spine 共 2 章，当前在第 1 章
-    expect(last?.percentage).toBeCloseTo(0.5)
+    // 第 1 章章首，全书共 2 章 → 0%
+    expect(last?.percentage).toBe(0)
     engine.destroy()
   })
 
@@ -161,6 +166,59 @@ describe('ReaderEngine — 位置恢复与降级', () => {
 
     expect(opened.resumed).toBe(false)
     expect(record.displayTargets).toEqual([undefined])
+    engine.destroy()
+  })
+})
+
+describe('ReaderEngine — 全书进度估算', () => {
+  function payload(index: number, percentage: number) {
+    return { start: { index, href: 'text/ch1.xhtml', cfi: 'epubcfi(/6/2)', percentage } }
+  }
+
+  it('章首为 0%，章末为 100%，章内连续增长', async () => {
+    const engine = createReaderEngine()
+    const seen: ReaderLocation[] = []
+    engine.onLocationChange((location) => seen.push(location))
+
+    record.payload = payload(0, 0)
+    await engine.open(new Blob(['x']), makeContainer())
+    expect(seen.at(-1)?.percentage).toBe(0)
+
+    record.payload = payload(0, 0.5)
+    await engine.display('epubcfi(/6/2!/4/6)')
+    expect(seen.at(-1)?.percentage).toBeCloseTo(0.25)
+
+    record.payload = payload(1, 0)
+    await engine.display('epubcfi(/6/4!/4/2)')
+    expect(seen.at(-1)?.percentage).toBeCloseTo(0.5)
+
+    record.payload = payload(1, 1)
+    await engine.display('epubcfi(/6/4!/4/9)')
+    expect(seen.at(-1)?.percentage).toBeCloseTo(1)
+
+    engine.destroy()
+  })
+
+  it('进度单调不减', async () => {
+    const engine = createReaderEngine()
+    const percentages: number[] = []
+    engine.onLocationChange((location) => percentages.push(location.percentage))
+
+    record.payload = payload(0, 0)
+    await engine.open(new Blob(['x']), makeContainer())
+    for (const [index, within] of [
+      [0, 0.3],
+      [0, 0.9],
+      [1, 0.1],
+      [1, 0.6],
+    ] as const) {
+      record.payload = payload(index, within)
+      await engine.display('epubcfi(/6/x)')
+    }
+
+    for (let i = 1; i < percentages.length; i += 1) {
+      expect(percentages[i]).toBeGreaterThanOrEqual(percentages[i - 1] as number)
+    }
     engine.destroy()
   })
 })
