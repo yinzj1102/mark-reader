@@ -428,6 +428,71 @@ button {
   font-size: 14px;
 }
 
+/* ---------- 阅读设置 ---------- */
+
+.settings {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.settings__backdrop {
+  position: absolute;
+  inset: 0;
+}
+
+.settings__panel {
+  position: absolute;
+  top: 58px;
+  right: 16px;
+  width: min(300px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.settings__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings__label {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.settings__choices {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.settings__choice {
+  border: none;
+  background: transparent;
+  padding: 6px 12px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.settings__choice + .settings__choice {
+  border-left: 1px solid var(--border);
+}
+
+.settings__choice--active {
+  background: var(--accent);
+  color: #fff;
+}
+
 @media (max-width: 480px) {
   .library {
     padding: 14px;

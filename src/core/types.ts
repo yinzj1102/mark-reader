@@ -16,6 +16,21 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   lineHeight: 1.8,
 }
 
+export const FONT_SIZES: readonly FontSize[] = [16, 18, 20]
+export const LINE_HEIGHTS: readonly LineHeight[] = [1.5, 1.8, 2]
+
+export const FONT_SIZE_LABELS: Record<FontSize, string> = {
+  16: '小',
+  18: '中',
+  20: '大',
+}
+
+export const LINE_HEIGHT_LABELS: Record<LineHeight, string> = {
+  1.5: '紧',
+  1.8: '标准',
+  2: '松',
+}
+
 export interface Book {
   /** EPUB 字节的 SHA-256，同一本书重复导入会命中同一条记录。 */
   id: string

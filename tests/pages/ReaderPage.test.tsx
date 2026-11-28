@@ -5,12 +5,14 @@ import ReaderPage from '../../src/pages/ReaderPage'
 import { getBook, getProgress, getSettings, putProgress } from '../../src/core/db'
 import { DEFAULT_SETTINGS, type ReaderLocation, type TocItem } from '../../src/core/types'
 import { createReaderEngine, type ReaderEngine } from '../../src/features/reader/engine'
+import { useSettingsStore } from '../../src/features/settings/useSettingsStore'
 
 vi.mock('../../src/core/db', () => ({
   getBook: vi.fn(),
   getProgress: vi.fn(),
   getSettings: vi.fn(),
   putProgress: vi.fn(),
+  putSettings: vi.fn(),
 }))
 
 // 引擎在 ReaderPage 里是动态 import 的，vi.mock 同样会拦截
@@ -50,6 +52,7 @@ interface EngineSpies {
   next: ReturnType<typeof vi.fn>
   prev: ReturnType<typeof vi.fn>
   display: ReturnType<typeof vi.fn>
+  applySettings: ReturnType<typeof vi.fn>
   destroy: ReturnType<typeof vi.fn>
   emitLocation: (location: ReaderLocation) => void
 }
@@ -68,6 +71,7 @@ function installEngine(options: EngineOptions = {}): EngineSpies {
   const next = vi.fn(async () => {})
   const prev = vi.fn(async () => {})
   const display = vi.fn(async () => {})
+  const applySettings = vi.fn()
   const destroy = vi.fn()
 
   const engine = {
@@ -75,7 +79,7 @@ function installEngine(options: EngineOptions = {}): EngineSpies {
     display,
     next,
     prev,
-    applySettings: vi.fn(),
+    applySettings,
     currentLocation: () => null,
     onLocationChange: vi.fn((callback: (location: ReaderLocation) => void) => {
       emitter = callback
@@ -93,6 +97,7 @@ function installEngine(options: EngineOptions = {}): EngineSpies {
     next,
     prev,
     display,
+    applySettings,
     destroy,
     emitLocation: (location) => emitter?.(location),
   }
@@ -119,6 +124,8 @@ beforeEach(() => {
   getProgressMock.mockResolvedValue(undefined)
   getSettingsMock.mockResolvedValue(DEFAULT_SETTINGS)
   putProgressMock.mockResolvedValue(undefined)
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS, loaded: false })
+  delete document.documentElement.dataset.theme
 })
 
 describe('ReaderPage — 打开与翻页', () => {
@@ -258,5 +265,29 @@ describe('ReaderPage — 目录', () => {
 
     const button = await screen.findByRole('button', { name: '目录' })
     expect(button).toBeDisabled()
+  })
+})
+
+describe('ReaderPage — 阅读设置', () => {
+  it('调整字号后立刻应用到正在阅读的内容', async () => {
+    const { applySettings } = installEngine()
+    renderReader()
+
+    fireEvent.click(await screen.findByRole('button', { name: '阅读设置' }))
+    fireEvent.click(screen.getByRole('button', { name: '大' }))
+
+    await waitFor(() =>
+      expect(applySettings).toHaveBeenCalledWith(expect.objectContaining({ fontSize: 20 })),
+    )
+  })
+
+  it('切换深色主题会作用到文档根节点', async () => {
+    installEngine()
+    renderReader()
+
+    fireEvent.click(await screen.findByRole('button', { name: '阅读设置' }))
+    fireEvent.click(screen.getByRole('button', { name: '深色' }))
+
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'))
   })
 })

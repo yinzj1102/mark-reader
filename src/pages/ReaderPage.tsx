@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { getBook, getProgress, getSettings, putProgress } from '../core/db'
+import { getBook, getProgress, putProgress } from '../core/db'
 import { messageOf } from '../core/errors'
 import { buildProgress, createProgressWriter, type ProgressWriter } from '../core/progress'
 import type { TocItem } from '../core/types'
 import type { ReaderEngine } from '../features/reader/engine'
 import { TocPanel } from '../features/reader/TocPanel'
+import { SettingsPanel } from '../features/settings/SettingsPanel'
+import { useSettingsStore } from '../features/settings/useSettingsStore'
 import { Notice } from '../ui/components'
 
 type Status = 'loading' | 'ready' | 'missing' | 'error'
@@ -23,9 +25,18 @@ export default function ReaderPage() {
   const [title, setTitle] = useState('')
   const [toc, setToc] = useState<TocItem[]>([])
   const [tocOpen, setTocOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [location, setLocation] = useState<LocationView | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState('')
+
+  const settings = useSettingsStore((state) => state.settings)
+  const updateSettings = useSettingsStore((state) => state.update)
+
+  // 设置变化后立刻作用到正在阅读的内容上，不重新打开书
+  useEffect(() => {
+    engineRef.current?.applySettings(settings)
+  }, [settings])
 
   useEffect(() => {
     const container = containerRef.current
@@ -50,7 +61,10 @@ export default function ReaderPage() {
         }
         setTitle(book.title)
 
-        const [saved, settings] = await Promise.all([getProgress(bookId), getSettings()])
+        const saved = await getProgress(bookId)
+        if (disposed) return
+        await useSettingsStore.getState().load()
+        const settingsAtOpen = useSettingsStore.getState().settings
         if (disposed) return
 
         // epubjs 体积较大：只有真正要读书时才加载引擎，书库首屏不带它
@@ -69,7 +83,7 @@ export default function ReaderPage() {
 
         const opened = await engine.open(book.file, container, {
           initialCfi: saved?.cfi,
-          settings,
+          settings: settingsAtOpen,
         })
         if (disposed) return
 
@@ -128,6 +142,15 @@ export default function ReaderPage() {
           disabled={toc.length === 0 || status !== 'ready'}
         >
           目录
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => setSettingsOpen(true)}
+          disabled={status !== 'ready'}
+          aria-label="阅读设置"
+        >
+          Aa
         </button>
         <div className="topbar__spacer" />
         {location?.chapterLabel ? (
@@ -188,6 +211,14 @@ export default function ReaderPage() {
             void engineRef.current?.display(href)
           }}
           onClose={() => setTocOpen(false)}
+        />
+      ) : null}
+
+      {settingsOpen ? (
+        <SettingsPanel
+          settings={settings}
+          onChange={(patch) => updateSettings(patch)}
+          onClose={() => setSettingsOpen(false)}
         />
       ) : null}
     </div>
