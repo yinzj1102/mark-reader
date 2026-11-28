@@ -44,9 +44,26 @@ describe('wrangler 配置', () => {
     expect(config.main).toBeUndefined()
   })
 
-  it('同时保留 Pages 的 SPA 回退规则（两种托管都能用）', () => {
+  it('同时保留 Pages / Workers 的 SPA 回退规则', () => {
     const redirects = join(ROOT, 'public', '_redirects')
     expect(existsSync(redirects)).toBe(true)
-    expect(readFileSync(redirects, 'utf8')).toMatch(/^\s*\/\*\s+\/index\.html\s+200\s*$/m)
+
+    const content = readFileSync(redirects, 'utf8')
+    // 只回退应用真实使用的路由
+    expect(content).toMatch(/^\s*\/read\/\*\s+\/index\.html\s+200\s*$/m)
+  })
+
+  it('不使用 `/*` 通配规则：目标自身会被再次匹配，Cloudflare 判为无限循环（100324）', () => {
+    const content = readFileSync(join(ROOT, 'public', '_redirects'), 'utf8')
+
+    // 只检查真正的规则行，忽略注释
+    const rules = content
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith('#'))
+
+    for (const rule of rules) {
+      expect(rule).not.toMatch(/^\/\*\s/)
+    }
   })
 })

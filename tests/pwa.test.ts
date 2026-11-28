@@ -96,7 +96,8 @@ describe('静态托管配置', () => {  it('提供 SPA 回退规则，保证直�
     expect(existsSync(path)).toBe(true)
 
     const content = readFileSync(path, 'utf8')
-    expect(content).toMatch(/^\s*\/\*\s+\/index\.html\s+200\s*$/m)
+    // 具体规则与无限循环防护由 tests/deploy.test.ts 覆盖，这里只确认回退存在
+    expect(content).toMatch(/^\/read\/\*\s+\/index\.html\s+200\s*$/m)
   })
 })
 
