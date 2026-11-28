@@ -3,6 +3,7 @@ import { BookImportError } from '../../core/errors'
 import { clampPercentage } from '../../core/progress'
 import { findChapterLabel } from '../../core/toc'
 import { DEFAULT_SETTINGS, type ReaderLocation, type ReaderSettings, type TocItem } from '../../core/types'
+import { hardenContents } from './contentSecurity'
 
 /**
  * 内核适配层。全项目只有这个文件允许 import 'epubjs'。
@@ -11,9 +12,6 @@ import { DEFAULT_SETTINGS, type ReaderLocation, type ReaderSettings, type TocIte
 
 /** 200MB：既是性能边界，也是解压炸弹的第一道闸。 */
 export const MAX_FILE_BYTES = 200 * 1024 * 1024
-
-const CONTENT_CSP =
-  "default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:"
 
 export interface BookInspection {
   title: string
@@ -65,6 +63,7 @@ interface EpubRendition {
   display(target?: string): Promise<void>
   next(): Promise<void>
   prev(): Promise<void>
+  resize(width: number, height: number): void
   destroy(): void
   on(event: string, callback: (payload: EpubLocationEvent) => void): void
   themes: {
@@ -89,34 +88,6 @@ interface EpubBook {
   renderTo(element: HTMLElement, options: Record<string, unknown>): EpubRendition
   coverUrl(): Promise<string | null>
   destroy(): void
-}
-
-/* ---------- 安全加固（P0） ---------- */
-
-function hardenFrame(doc: Document): void {
-  const frame = doc.defaultView?.frameElement
-  if (typeof HTMLIFrameElement === 'undefined' || !(frame instanceof HTMLIFrameElement)) return
-  const tokens = (frame.getAttribute('sandbox') ?? '').split(/\s+/).filter(Boolean)
-  const safe = tokens.filter((token) => token !== 'allow-scripts')
-  if (!safe.includes('allow-same-origin')) safe.push('allow-same-origin')
-  frame.setAttribute('sandbox', safe.join(' '))
-}
-
-function injectCsp(doc: Document): void {
-  if (doc.querySelector('meta[data-mark-reader-csp]')) return
-  const meta = doc.createElement('meta')
-  meta.setAttribute('http-equiv', 'Content-Security-Policy')
-  meta.setAttribute('content', CONTENT_CSP)
-  meta.setAttribute('data-mark-reader-csp', '')
-  doc.head?.prepend(meta)
-}
-
-function hardenContents(contents: EpubContents): void {
-  const doc = contents.document
-  if (!doc) return
-  for (const script of Array.from(doc.querySelectorAll('script'))) script.remove()
-  hardenFrame(doc)
-  injectCsp(doc)
 }
 
 /* ---------- 元数据读取 ---------- */
@@ -198,10 +169,20 @@ function toToc(items: EpubNavItem[]): TocItem[] {
 class EpubReaderEngine implements ReaderEngine {
   private book: EpubBook | null = null
   private rendition: EpubRendition | null = null
+  private container: HTMLElement | null = null
   private listeners = new Set<(location: ReaderLocation) => void>()
   private lastLocation: ReaderLocation | null = null
   private toc: TocItem[] = []
   private spineLength = 0
+
+  private handleResize = (): void => {
+    const container = this.container
+    if (!this.rendition || !container) return
+    this.rendition.resize(
+      Math.max(1, container.clientWidth),
+      Math.max(1, container.clientHeight),
+    )
+  }
 
   async open(
     file: Blob,
@@ -222,15 +203,19 @@ class EpubReaderEngine implements ReaderEngine {
 
     this.book = book
     this.spineLength = book.spine?.length ?? 0
+    this.container = container
 
+    // 必须给出确定的像素尺寸：epubjs 会按容器尺寸算分页，
+    // 容器高度为 0 时 iframe 会被渲染成 0 高，表现为白屏。
     const rendition = book.renderTo(container, {
-      width: '100%',
-      height: '100%',
+      width: Math.max(1, container.clientWidth),
+      height: Math.max(1, container.clientHeight),
       flow: 'paginated',
       spread: 'none',
       allowScriptedContent: false,
     })
     this.rendition = rendition
+    window.addEventListener('resize', this.handleResize)
 
     rendition.hooks.content.register(hardenContents)
     rendition.themes.default({
@@ -292,6 +277,10 @@ class EpubReaderEngine implements ReaderEngine {
     this.lastLocation = null
     this.toc = []
     this.spineLength = 0
+    this.container = null
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('resize', this.handleResize)
+    }
     if (this.rendition) {
       try {
         this.rendition.destroy()
