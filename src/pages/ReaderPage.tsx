@@ -44,6 +44,7 @@ export default function ReaderPage() {
 
     let disposed = false
     let unsubscribe: (() => void) | null = null
+    let unsubscribeSwipe: (() => void) | null = null
     let writer: ProgressWriter | null = null
 
     // 切到后台/最小化时立刻落库，避免最后一屏的进度丢掉
@@ -79,6 +80,10 @@ export default function ReaderPage() {
           setLocation({ chapterLabel: next.chapterLabel, percentage: next.percentage })
           writer?.push(buildProgress(bookId, next, Date.now()))
         })
+        unsubscribeSwipe = engine.onSwipe((direction) => {
+          if (direction === 'next') void engine.next()
+          else void engine.prev()
+        })
         document.addEventListener('visibilitychange', flushWhenHidden)
 
         const opened = await engine.open(book.file, container, {
@@ -104,6 +109,7 @@ export default function ReaderPage() {
       disposed = true
       document.removeEventListener('visibilitychange', flushWhenHidden)
       unsubscribe?.()
+      unsubscribeSwipe?.()
       // 先把待写入的进度落库，再销毁渲染内核
       void writer?.dispose()
       engineRef.current?.destroy()
