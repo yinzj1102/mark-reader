@@ -1,0 +1,4 @@
+# Cloudflare Pages / Netlify 的 SPA 回退规则。
+# 直接访问 /read/xxx 时如果没有这个文件，服务器会返回 404，
+# 因为静态托管不知道这些路径其实都由前端路由处理。
+/*  /index.html  200

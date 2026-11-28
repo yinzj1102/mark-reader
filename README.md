@@ -54,6 +54,13 @@ npm run dev
 - [x] 窄屏 / 触摸适配：两侧点击区加宽到 25%、内容区左右滑动翻页、顶栏收纳、安全区与 dvh 高度
 - [ ] 大书性能验证
 
+**PWA（可安装 / 离线）已完成**：
+
+- [x] 可安装到桌面：应用图标（192 / 512 / maskable）、standalone 全屏、显式「安装到桌面」按钮
+- [x] 离线可用：Service Worker 预缓存应用外壳（14 个文件），断网仍能打开并读已导入的书
+- [x] SPA 回退：直接访问 `/read/xxx` 不会 404
+- [ ] 安装对话框截图（可选，见「部署（PWA）」一节）
+
 ## 常用命令
 
 ```bash
@@ -64,6 +71,57 @@ npm run typecheck    # 类型检查
 npm run build        # 生产构建
 node tests/fixtures/make-fixture.mjs   # 重新生成测试用最小 EPUB
 ```
+
+## 部署（PWA）
+
+构建产物是纯静态文件，任何静态托管都能跑。推荐 Cloudflare Pages：
+
+1. Cloudflare Dashboard → Workers & Pages → Create → Pages → **Connect to Git**
+2. 选仓库 `yinzj1102/mark-reader`
+3. 构建配置：
+   - Framework preset：`Vite`
+   - Build command：`npm run build`
+   - Build output directory：`dist`
+4. Save and Deploy，拿到 `https://<项目名>.pages.dev`
+
+之后每次推送到 `main` 都会自动重新构建部署。Vercel / Netlify 配置相同（构建命令 `npm run build`，输出目录 `dist`）；`public/_redirects` 已包含 SPA 回退规则，直接访问 `/read/xxx` 不会 404。
+
+### 为什么必须 HTTPS
+
+PWA 的 Service Worker、安装提示、以及 `crypto.subtle` 都只在**安全上下文**（https 或 localhost）下可用。
+用局域网 `http://192.168.x.x:5173` 在手机上访问时：
+
+- 装不了主屏幕、没有离线缓存；
+- 书籍指纹降级为「文件名 + 大小 + 修改时间」，同一本书改名后会被当成两本。
+
+### 安装到手机
+
+手机浏览器打开部署后的 https 地址：
+
+- **Android Chrome**：菜单 →「安装应用」或「添加到主屏幕」
+- **iOS Safari**：分享 →「添加到主屏幕」
+
+装好后全屏运行、没有地址栏；断网也能读**已导入**的书（书本来就存在本机 IndexedDB 里）。
+
+### 图标
+
+`public/icons/` 下的图标由脚本生成，改配色或图形后重跑：
+
+```bash
+python scripts/generate-icons.py
+```
+
+### 安装对话框的截图（可选）
+
+Chrome 的「更丰富的安装界面」需要 manifest 里带应用截图。把**真实截图**放进 `public/screenshots/`，
+构建时会自动读取图片真实尺寸写入 manifest，不需要改代码：
+
+| 文件 | 用途 | 建议尺寸 |
+|---|---|---|
+| `desktop.png` | 桌面宽屏（`form_factor: wide`） | 1280×720 |
+| `mobile.png` | 手机竖屏 | 720×1280 或手机实际分辨率 |
+
+文件不存在时不会写进 manifest —— 只是安装对话框样式朴素，不会产生 404 或报错。
 
 ## 数据存在哪里
 

@@ -5,11 +5,13 @@ import { messageOf } from '../core/errors'
 import { formatBytes } from '../core/storage'
 import type { Book } from '../core/types'
 import { LARGE_BOOK_BYTES, importBookFile } from '../features/library/importBook'
+import { useInstallPrompt } from '../features/pwa/useInstallPrompt'
 import { CoverImage, Notice } from '../ui/components'
 
 export default function LibraryPage() {
   const navigate = useNavigate()
   const inputRef = useRef<HTMLInputElement>(null)
+  const { canInstall, install } = useInstallPrompt()
   const [books, setBooks] = useState<Book[]>([])
   const [loading, setLoading] = useState(true)
   const [notice, setNotice] = useState<string | null>(null)
@@ -67,6 +69,11 @@ export default function LibraryPage() {
       <header className="topbar">
         <h1 className="topbar__title">马克阅读</h1>
         <div className="topbar__spacer" />
+        {canInstall ? (
+          <button type="button" className="btn" onClick={() => void install()}>
+            安装到桌面
+          </button>
+        ) : null}
         <button
           type="button"
           className="btn btn--primary"

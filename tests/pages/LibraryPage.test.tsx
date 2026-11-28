@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import LibraryPage from '../../src/pages/LibraryPage'
@@ -121,5 +121,47 @@ describe('LibraryPage — 导入反馈', () => {
     dropFile(container, makeEpubFile('bad.epub'))
 
     expect(await screen.findByText(/bad\.epub.*有效的 EPUB/)).toBeInTheDocument()
+  })
+})
+
+describe('LibraryPage — 安装到桌面', () => {
+  function fireInstallPrompt(outcome: 'accepted' | 'dismissed' = 'accepted') {
+    const prompt = vi.fn(async () => {})
+    const event = new Event('beforeinstallprompt')
+    Object.assign(event, { prompt, userChoice: Promise.resolve({ outcome }) })
+    window.dispatchEvent(event)
+    return prompt
+  }
+
+  it('浏览器确认可安装后才出现按钮，点击会调起系统安装对话框', async () => {
+    renderPage()
+    await screen.findByText('书库还是空的')
+
+    // 事件必须在组件挂载之后派发，否则监听还没注册上
+    const prompt = fireInstallPrompt()
+    const button = await screen.findByRole('button', { name: '安装到桌面' })
+    fireEvent.click(button)
+
+    await waitFor(() => expect(prompt).toHaveBeenCalledTimes(1))
+  })
+
+  it('浏览器未提示可安装时，不显示按钮（避免点了没反应）', async () => {
+    renderPage()
+    await screen.findByText('书库还是空的')
+    expect(screen.queryByRole('button', { name: '安装到桌面' })).toBeNull()
+  })
+
+  it('安装完成后按钮消失', async () => {
+    renderPage()
+    await screen.findByText('书库还是空的')
+
+    fireInstallPrompt()
+    await screen.findByRole('button', { name: '安装到桌面' })
+
+    window.dispatchEvent(new Event('appinstalled'))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: '安装到桌面' })).toBeNull(),
+    )
   })
 })
