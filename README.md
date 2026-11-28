@@ -74,17 +74,30 @@ node tests/fixtures/make-fixture.mjs   # 重新生成测试用最小 EPUB
 
 ## 部署（PWA）
 
-构建产物是纯静态文件，任何静态托管都能跑。推荐 Cloudflare Pages：
+构建产物是纯静态文件，任何静态托管都能跑。
 
-1. Cloudflare Dashboard → Workers & Pages → Create → Pages → **Connect to Git**
+### 方式一：Cloudflare Workers（当前使用）
+
+仓库根目录的 `wrangler.json` 已把 `dist` 声明为静态资源目录，所以 Cloudflare 的
+`npx wrangler deploy` 有明确目标，不需要任何 Worker 脚本。
+
+1. Cloudflare Dashboard → Workers & Pages → **Create application** → **Workers** → Connect to Git
 2. 选仓库 `yinzj1102/mark-reader`
-3. 构建配置：
-   - Framework preset：`Vite`
-   - Build command：`npm run build`
-   - Build output directory：`dist`
-4. Save and Deploy，拿到 `https://<项目名>.pages.dev`
+3. 构建配置：Build command `npm run build`，Deploy command `npx wrangler deploy`
+4. Save and Deploy
 
-之后每次推送到 `main` 都会自动重新构建部署。Vercel / Netlify 配置相同（构建命令 `npm run build`，输出目录 `dist`）；`public/_redirects` 已包含 SPA 回退规则，直接访问 `/read/xxx` 不会 404。
+`assets.not_found_handling = "single-page-application"` 负责前端路由回退 —— Workers 静态资源**不读**
+`public/_redirects`（那是 Pages 专属），直接访问 `/read/xxx` 不会 404 靠的就是这一项。
+
+### 方式二：Cloudflare Pages
+
+1. Workers & Pages → Create application → **Pages** → Connect to Git
+2. 选仓库，Framework preset `Vite`，Build command `npm run build`，Output `dist`
+3. Save and Deploy（SPA 回退由 `public/_redirects` 保证）
+
+Vercel / Netlify 配置相同（构建命令 `npm run build`，输出目录 `dist`）。
+
+之后每次推送到 `main` 都会自动重新构建部署。
 
 ### 为什么必须 HTTPS
 
