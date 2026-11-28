@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DB_NAME, closeDb, getBook, listBooks } from '../../src/core/db'
 import { BookImportError } from '../../src/core/errors'
 import { importBookFile } from '../../src/features/library/importBook'
@@ -26,6 +26,17 @@ function deleteDatabase(): Promise<void> {
     request.onblocked = () => resolve()
   })
 }
+
+function stubStorage(storage: unknown): void {
+  Object.defineProperty(globalThis.navigator, 'storage', {
+    value: storage,
+    configurable: true,
+  })
+}
+
+afterEach(() => {
+  stubStorage(undefined)
+})
 
 beforeEach(async () => {
   await closeDb()
@@ -85,5 +96,43 @@ describe('importBookFile', () => {
 
     expect(stored?.fileSize).toBe(file.size)
     expect(await stored?.file.text()).toBe('1234567890')
+  })
+})
+
+describe('importBookFile — 存储容量', () => {
+  it('可用空间不足时直接拒绝，且不解析文件', async () => {
+    stubStorage({ estimate: vi.fn(async () => ({ usage: 990, quota: 1000 })) })
+
+    await expect(importBookFile(makeFile())).rejects.toMatchObject({
+      name: 'BookImportError',
+      code: 'STORAGE',
+    })
+    expect(inspectMock).not.toHaveBeenCalled()
+    expect(await listBooks()).toHaveLength(0)
+  })
+
+  it('可用空间充足时正常导入', async () => {
+    stubStorage({ estimate: vi.fn(async () => ({ usage: 0, quota: 1024 * 1024 * 1024 })) })
+
+    const result = await importBookFile(makeFile())
+    expect(result.status).toBe('imported')
+  })
+
+  it('首次导入成功后申请持久化存储', async () => {
+    const persist = vi.fn(async () => true)
+    stubStorage({ persist })
+
+    await importBookFile(makeFile())
+    expect(persist).toHaveBeenCalledTimes(1)
+  })
+
+  it('重复导入不再重复申请持久化', async () => {
+    const persist = vi.fn(async () => true)
+    stubStorage({ persist })
+    const file = makeFile()
+
+    await importBookFile(file)
+    await importBookFile(file)
+    expect(persist).toHaveBeenCalledTimes(1)
   })
 })

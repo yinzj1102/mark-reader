@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { deleteBook, listBooks } from '../core/db'
 import { messageOf } from '../core/errors'
+import { formatBytes } from '../core/storage'
 import type { Book } from '../core/types'
-import { importBookFile } from '../features/library/importBook'
+import { LARGE_BOOK_BYTES, importBookFile } from '../features/library/importBook'
 import { CoverImage, Notice } from '../ui/components'
 
 export default function LibraryPage() {
@@ -31,11 +32,15 @@ export default function LibraryPage() {
       for (const file of files) {
         try {
           const result = await importBookFile(file)
-          messages.push(
-            result.status === 'duplicate'
-              ? `《${result.book.title}》已在书库中`
-              : `已导入《${result.book.title}》`,
-          )
+          if (result.status === 'duplicate') {
+            messages.push(`《${result.book.title}》已在书库中`)
+          } else if (result.book.fileSize > LARGE_BOOK_BYTES) {
+            messages.push(
+              `已导入《${result.book.title}》（${formatBytes(result.book.fileSize)}），首次打开可能需要几秒`,
+            )
+          } else {
+            messages.push(`已导入《${result.book.title}》`)
+          }
         } catch (error) {
           messages.push(`${file.name}：${messageOf(error)}`)
         }
