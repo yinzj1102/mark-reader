@@ -18,6 +18,8 @@ const record = vi.hoisted(() => ({
   bookDestroyed: 0,
   resizeCalls: [] as Array<[number, number]>,
   contentHooks: 0,
+  contentHook: null as unknown,
+  swipe: [] as string[],
 }))
 
 vi.mock('epubjs', () => {
@@ -48,8 +50,9 @@ vi.mock('epubjs', () => {
       themes: { default: () => {}, override: () => {}, fontSize: () => {} },
       hooks: {
         content: {
-          register: () => {
+          register: (callback: (contents: unknown) => void) => {
             record.contentHooks += 1
+            record.contentHook = callback
           },
         },
       },
@@ -92,6 +95,8 @@ beforeEach(() => {
   record.bookDestroyed = 0
   record.resizeCalls.length = 0
   record.contentHooks = 0
+  record.contentHook = null
+  record.swipe.length = 0
 })
 
 describe('ReaderEngine — 事件订阅', () => {
@@ -219,6 +224,53 @@ describe('ReaderEngine — 全书进度估算', () => {
     for (let i = 1; i < percentages.length; i += 1) {
       expect(percentages[i]).toBeGreaterThanOrEqual(percentages[i - 1] as number)
     }
+    engine.destroy()
+  })
+})
+
+describe('ReaderEngine — 触摸滑动', () => {
+  function runContentHook(doc: Document): void {
+    const hook = record.contentHook as (contents: { document: Document }) => void
+    hook({ document: doc })
+  }
+
+  function touchEvent(type: 'touchstart' | 'touchend', x: number, y: number): Event {
+    const event = new Event(type)
+    const point = { clientX: x, clientY: y }
+    Object.defineProperty(event, type === 'touchstart' ? 'touches' : 'changedTouches', {
+      value: [point],
+    })
+    return event
+  }
+
+  it('内容层左滑触发 onSwipe(next)', async () => {
+    const engine = createReaderEngine()
+    const directions: string[] = []
+    engine.onSwipe((direction) => directions.push(direction))
+
+    await engine.open(new Blob(['x']), makeContainer())
+    const doc = document.implementation.createHTMLDocument('book')
+    runContentHook(doc)
+    doc.dispatchEvent(touchEvent('touchstart', 300, 100))
+    doc.dispatchEvent(touchEvent('touchend', 100, 105))
+
+    expect(directions).toEqual(['next'])
+    engine.destroy()
+  })
+
+  it('取消订阅后不再收到滑动', async () => {
+    const engine = createReaderEngine()
+    const directions: string[] = []
+    const off = engine.onSwipe((direction) => directions.push(direction))
+    off()
+
+    await engine.open(new Blob(['x']), makeContainer())
+    const doc = document.implementation.createHTMLDocument('book')
+    runContentHook(doc)
+    doc.dispatchEvent(touchEvent('touchstart', 300, 100))
+    doc.dispatchEvent(touchEvent('touchend', 100, 105))
+
+    expect(directions).toEqual([])
     engine.destroy()
   })
 })

@@ -4,6 +4,7 @@ import { clampPercentage } from '../../core/progress'
 import { findChapterLabel } from '../../core/toc'
 import { DEFAULT_SETTINGS, type ReaderLocation, type ReaderSettings, type TocItem } from '../../core/types'
 import { hardenContents } from './contentSecurity'
+import { attachSwipeTracking, type SwipeDirection } from './swipe'
 
 /**
  * 内核适配层。全项目只有这个文件允许 import 'epubjs'。
@@ -42,6 +43,8 @@ export interface ReaderEngine {
   applySettings(settings: ReaderSettings): void
   currentLocation(): ReaderLocation | null
   onLocationChange(listener: (location: ReaderLocation) => void): () => void
+  /** 书籍内容里的左右滑动。事件发生在 iframe 内，只有引擎层能监听到。 */
+  onSwipe(listener: (direction: SwipeDirection) => void): () => void
   destroy(): void
 }
 
@@ -179,6 +182,7 @@ class EpubReaderEngine implements ReaderEngine {
   private rendition: EpubRendition | null = null
   private container: HTMLElement | null = null
   private listeners = new Set<(location: ReaderLocation) => void>()
+  private swipeListeners = new Set<(direction: SwipeDirection) => void>()
   private lastLocation: ReaderLocation | null = null
   private toc: TocItem[] = []
   private spineLength = 0
@@ -225,7 +229,14 @@ class EpubReaderEngine implements ReaderEngine {
     this.rendition = rendition
     window.addEventListener('resize', this.handleResize)
 
-    rendition.hooks.content.register(hardenContents)
+    rendition.hooks.content.register((contents) => {
+      hardenContents(contents)
+      const doc = contents.document
+      if (!doc) return
+      attachSwipeTracking(doc, (direction) => {
+        for (const listener of this.swipeListeners) listener(direction)
+      })
+    })
     rendition.themes.default({
       body: { 'line-break': 'strict', 'word-break': 'normal' },
       'p, li, div': { 'line-break': 'strict', 'word-break': 'normal' },
@@ -292,6 +303,13 @@ class EpubReaderEngine implements ReaderEngine {
     }
   }
 
+  onSwipe(listener: (direction: SwipeDirection) => void): () => void {
+    this.swipeListeners.add(listener)
+    return () => {
+      this.swipeListeners.delete(listener)
+    }
+  }
+
   /**
    * 只拆掉渲染相关的资源，保留订阅者。
    * open() 必须先调用它：如果这里顺手清空 listeners，
@@ -325,6 +343,7 @@ class EpubReaderEngine implements ReaderEngine {
 
   destroy(): void {
     this.listeners.clear()
+    this.swipeListeners.clear()
     this.teardown()
   }
 

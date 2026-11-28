@@ -34,6 +34,15 @@ body,
   margin: 0;
 }
 
+/* 移动端浏览器地址栏会伸缩，dvh 才是「可见高度」的真值 */
+@supports (height: 100dvh) {
+  html,
+  body,
+  #root {
+    height: 100dvh;
+  }
+}
+
 body {
   background: var(--bg);
   color: var(--text);
@@ -41,6 +50,8 @@ body {
     'Hiragino Sans GB', sans-serif;
   font-size: 15px;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  overflow: hidden;
 }
 
 button {
@@ -493,6 +504,51 @@ button {
   color: #fff;
 }
 
+/* ---------- 窄屏 / 触摸设备 ---------- */
+
+@media (max-width: 640px) {
+  .topbar {
+    gap: 8px;
+    padding: 8px 12px;
+    padding-top: max(8px, env(safe-area-inset-top));
+  }
+
+  .topbar__title {
+    font-size: 14px;
+  }
+
+  .btn {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+
+  /* 窄屏放不下章节名，进度百分比更重要 */
+  .reader__chapter {
+    display: none;
+  }
+
+  /* 手指点击区加到两侧各 25%，比桌面的 16% 好按得多 */
+  .reader__nav {
+    width: 25%;
+  }
+
+  .settings__panel {
+    top: 54px;
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
+
+  .toc__panel {
+    width: 86vw;
+  }
+
+  .notice {
+    margin: 8px 12px 0;
+    font-size: 13px;
+  }
+}
+
 @media (max-width: 480px) {
   .library {
     padding: 14px;
@@ -504,6 +560,10 @@ button {
   }
 
   .topbar {
-    padding: 10px 14px;
+    padding: 8px 10px;
+  }
+
+  .reader__percent {
+    font-size: 12px;
   }
 }

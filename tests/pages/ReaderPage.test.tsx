@@ -55,10 +55,12 @@ interface EngineSpies {
   applySettings: ReturnType<typeof vi.fn>
   destroy: ReturnType<typeof vi.fn>
   emitLocation: (location: ReaderLocation) => void
+  emitSwipe: (direction: 'next' | 'prev') => void
 }
 
 function installEngine(options: EngineOptions = {}): EngineSpies {
   let emitter: ((location: ReaderLocation) => void) | null = null
+  let swipeEmitter: ((direction: 'next' | 'prev') => void) | null = null
 
   const open = vi.fn(async () => {
     if (options.openError) throw options.openError
@@ -87,6 +89,12 @@ function installEngine(options: EngineOptions = {}): EngineSpies {
         emitter = null
       }
     }),
+    onSwipe: vi.fn((callback: (direction: 'next' | 'prev') => void) => {
+      swipeEmitter = callback
+      return () => {
+        swipeEmitter = null
+      }
+    }),
     destroy,
   } as unknown as ReaderEngine
 
@@ -100,6 +108,7 @@ function installEngine(options: EngineOptions = {}): EngineSpies {
     applySettings,
     destroy,
     emitLocation: (location) => emitter?.(location),
+    emitSwipe: (direction) => swipeEmitter?.(direction),
   }
 }
 
@@ -153,6 +162,18 @@ describe('ReaderPage — 打开与翻页', () => {
     await screen.findByRole('button', { name: '下一页' })
     fireEvent.keyDown(window, { key: 'ArrowRight' })
     fireEvent.keyDown(window, { key: 'ArrowLeft' })
+
+    await waitFor(() => expect(next).toHaveBeenCalledTimes(1))
+    expect(prev).toHaveBeenCalledTimes(1)
+  })
+
+  it('内容区左右滑动也能翻页', async () => {
+    const { next, prev, emitSwipe } = installEngine()
+    renderReader()
+
+    await screen.findByRole('button', { name: '下一页' })
+    emitSwipe('next')
+    emitSwipe('prev')
 
     await waitFor(() => expect(next).toHaveBeenCalledTimes(1))
     expect(prev).toHaveBeenCalledTimes(1)
