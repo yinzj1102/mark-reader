@@ -1,7 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { APPLE_TOUCH_ICON, appManifest } from '../src/pwa/manifest'
+import {
+  APPLE_TOUCH_ICON,
+  SCREENSHOT_FILES,
+  appManifest,
+  buildManifest,
+} from '../src/pwa/manifest'
 
 const ROOT = process.cwd()
 
@@ -55,8 +60,38 @@ describe('PWA manifest', () => {
   })
 })
 
-describe('静态托管配置', () => {
-  it('提供 SPA 回退规则，保证直接访问 /read/xxx 不 404', () => {
+describe('manifest 截图（影响安装对话框的丰富程度）', () => {
+  it('没有截图时不写 screenshots 字段，避免声明 404 资源引入新警告', () => {
+    expect(buildManifest().screenshots).toBeUndefined()
+    expect(buildManifest({ screenshots: [] }).screenshots).toBeUndefined()
+  })
+
+  it('传入截图时原样写入 manifest', () => {
+    const manifest = buildManifest({
+      screenshots: [
+        {
+          src: '/screenshots/desktop.png',
+          sizes: '1280x720',
+          type: 'image/png',
+          form_factor: 'wide',
+        },
+      ],
+    })
+
+    expect(manifest.screenshots).toHaveLength(1)
+    expect(manifest.screenshots?.[0]).toMatchObject({
+      src: '/screenshots/desktop.png',
+      form_factor: 'wide',
+    })
+  })
+
+  it('截图约定同时覆盖 Chrome 的两条提示：一张 wide、一张非 wide', () => {
+    expect(SCREENSHOT_FILES.desktop.form_factor).toBe('wide')
+    expect('form_factor' in SCREENSHOT_FILES.mobile).toBe(false)
+  })
+})
+
+describe('静态托管配置', () => {  it('提供 SPA 回退规则，保证直接访问 /read/xxx 不 404', () => {
     const path = join(ROOT, 'public', '_redirects')
     expect(existsSync(path)).toBe(true)
 

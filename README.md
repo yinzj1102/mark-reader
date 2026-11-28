@@ -104,6 +104,18 @@ PWA 的 Service Worker、安装提示、以及 `crypto.subtle` 都只在**安全
 python scripts/generate-icons.py
 ```
 
+### 安装对话框的截图（可选）
+
+Chrome 的「更丰富的安装界面」需要 manifest 里带应用截图。把**真实截图**放进 `public/screenshots/`，
+构建时会自动读取图片真实尺寸写入 manifest，不需要改代码：
+
+| 文件 | 用途 | 建议尺寸 |
+|---|---|---|
+| `desktop.png` | 桌面宽屏（`form_factor: wide`） | 1280×720 |
+| `mobile.png` | 手机竖屏 | 720×1280 或手机实际分辨率 |
+
+文件不存在时不会写进 manifest —— 只是安装对话框样式朴素，不会产生 404 或报错。
+
 ## 数据存在哪里
 
 书籍、进度、设置都保存在浏览器的 **IndexedDB**（库名 `mark-reader`）。
