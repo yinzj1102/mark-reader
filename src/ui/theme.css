@@ -270,11 +270,67 @@ button {
   min-height: 0;
 }
 
+.reader__stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+}
+
 .reader__canvas {
   flex: 1;
   min-height: 0;
   position: relative;
   background: var(--surface);
+}
+
+.reader__canvas[hidden] {
+  display: none;
+}
+
+.reader__nav {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 16%;
+  min-width: 48px;
+  border: none;
+  background: transparent;
+  color: transparent;
+  font-size: 32px;
+  line-height: 1;
+  transition: color 0.15s, background 0.15s;
+  z-index: 2;
+}
+
+.reader__nav--prev {
+  left: 0;
+}
+
+.reader__nav--next {
+  right: 0;
+}
+
+.reader__nav:hover,
+.reader__nav:focus-visible {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  outline: none;
+}
+
+.reader__chapter {
+  font-size: 13px;
+  color: var(--muted);
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reader__percent {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .reader__canvas iframe {
