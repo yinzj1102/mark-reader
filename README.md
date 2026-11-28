@@ -1,9 +1,22 @@
 # 马克阅读
 
+[![CI](https://github.com/yinzj1102/mark-reader/actions/workflows/ci.yml/badge.svg)](https://github.com/yinzj1102/mark-reader/actions/workflows/ci.yml)
+
 浏览器里的 EPUB 阅读器。第一版只做一件事：**导入一本书，读完它，下次打开还在原处。**
 
 - 技术方案：[docs/技术方案.md](docs/技术方案.md)
 - 仓库约束：[AGENTS.md](AGENTS.md)（每次改动必须提交 commit，且必须附带并跑通测试）
+
+## 克隆与运行
+
+```bash
+git clone https://github.com/yinzj1102/mark-reader.git
+cd mark-reader
+npm install
+npm run dev
+```
+
+推送与拉取请求都会触发 GitHub Actions，自动跑 `typecheck` → `test` → `build`，红则阻断合并。
 
 ## 当前进度
 
