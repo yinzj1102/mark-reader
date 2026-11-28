@@ -86,8 +86,11 @@ node tests/fixtures/make-fixture.mjs   # 重新生成测试用最小 EPUB
 3. 构建配置：Build command `npm run build`，Deploy command `npx wrangler deploy`
 4. Save and Deploy
 
-`assets.not_found_handling = "single-page-application"` 负责前端路由回退 —— Workers 静态资源**不读**
-`public/_redirects`（那是 Pages 专属），直接访问 `/read/xxx` 不会 404 靠的就是这一项。
+`assets.not_found_handling = "single-page-application"` 与 `public/_redirects` 一起负责前端路由回退。
+
+> ⚠️ `_redirects` 里**不要**写 `/*  /index.html  200`。目标 `/index.html` 自身也匹配 `/*`，
+> Cloudflare 会判定为无限循环并拒绝部署（错误码 `100324`）。本项目只回退真实使用的路径：
+> `/read/*  /index.html  200`。
 
 ### 方式二：Cloudflare Pages
 
