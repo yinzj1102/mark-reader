@@ -2,11 +2,15 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ReaderPage from '../../src/pages/ReaderPage'
-import { getBook } from '../../src/core/db'
+import { getBook, getProgress, getSettings, putProgress } from '../../src/core/db'
+import { DEFAULT_SETTINGS, type ReaderLocation, type TocItem } from '../../src/core/types'
 import { createReaderEngine, type ReaderEngine } from '../../src/features/reader/engine'
 
 vi.mock('../../src/core/db', () => ({
   getBook: vi.fn(),
+  getProgress: vi.fn(),
+  getSettings: vi.fn(),
+  putProgress: vi.fn(),
 }))
 
 // 引擎在 ReaderPage 里是动态 import 的，vi.mock 同样会拦截
@@ -15,34 +19,83 @@ vi.mock('../../src/features/reader/engine', () => ({
 }))
 
 const getBookMock = vi.mocked(getBook)
+const getProgressMock = vi.mocked(getProgress)
+const getSettingsMock = vi.mocked(getSettings)
+const putProgressMock = vi.mocked(putProgress)
 const createEngineMock = vi.mocked(createReaderEngine)
 
+const book = {
+  id: 'b1',
+  title: '三体',
+  author: '刘慈欣',
+  file: new Blob(['x']),
+  fileSize: 1,
+  addedAt: 1,
+}
+
+const toc: TocItem[] = [
+  { label: '第一章 开始', href: 'text/ch1.xhtml' },
+  { label: '第二章 继续', href: 'text/ch2.xhtml' },
+]
+
+interface EngineOptions {
+  toc?: TocItem[]
+  title?: string
+  resumed?: boolean
+  openError?: Error
+}
+
 interface EngineSpies {
-  engine: ReaderEngine
   open: ReturnType<typeof vi.fn>
   next: ReturnType<typeof vi.fn>
   prev: ReturnType<typeof vi.fn>
+  display: ReturnType<typeof vi.fn>
   destroy: ReturnType<typeof vi.fn>
+  emitLocation: (location: ReaderLocation) => void
 }
 
-function installEngine(overrides: { open?: () => Promise<{ toc: []; title: string }> } = {}): EngineSpies {
-  const open = vi.fn(overrides.open ?? (async () => ({ toc: [] as [], title: '三体' })))
+function installEngine(options: EngineOptions = {}): EngineSpies {
+  let emitter: ((location: ReaderLocation) => void) | null = null
+
+  const open = vi.fn(async () => {
+    if (options.openError) throw options.openError
+    return {
+      toc: options.toc ?? [],
+      title: options.title ?? '三体',
+      resumed: options.resumed ?? true,
+    }
+  })
   const next = vi.fn(async () => {})
   const prev = vi.fn(async () => {})
+  const display = vi.fn(async () => {})
   const destroy = vi.fn()
+
   const engine = {
     open,
-    display: vi.fn(),
+    display,
     next,
     prev,
     applySettings: vi.fn(),
     currentLocation: () => null,
-    onLocationChange: vi.fn(() => () => {}),
+    onLocationChange: vi.fn((callback: (location: ReaderLocation) => void) => {
+      emitter = callback
+      return () => {
+        emitter = null
+      }
+    }),
     destroy,
   } as unknown as ReaderEngine
 
   createEngineMock.mockReturnValue(engine)
-  return { engine, open, next, prev, destroy }
+
+  return {
+    open,
+    next,
+    prev,
+    display,
+    destroy,
+    emitLocation: (location) => emitter?.(location),
+  }
 }
 
 function renderReader(bookId = 'b1') {
@@ -55,22 +108,20 @@ function renderReader(bookId = 'b1') {
   )
 }
 
-const book = {
-  id: 'b1',
-  title: '三体',
-  author: '刘慈欣',
-  file: new Blob(['x']),
-  fileSize: 1,
-  addedAt: 1,
-}
-
 beforeEach(() => {
   getBookMock.mockReset()
+  getProgressMock.mockReset()
+  getSettingsMock.mockReset()
+  putProgressMock.mockReset()
   createEngineMock.mockReset()
+
   getBookMock.mockResolvedValue(book)
+  getProgressMock.mockResolvedValue(undefined)
+  getSettingsMock.mockResolvedValue(DEFAULT_SETTINGS)
+  putProgressMock.mockResolvedValue(undefined)
 })
 
-describe('ReaderPage', () => {
+describe('ReaderPage — 打开与翻页', () => {
   it('打开后显示书名并提供翻页按钮', async () => {
     installEngine()
     renderReader()
@@ -109,23 +160,103 @@ describe('ReaderPage', () => {
   })
 
   it('打开失败时显示可读的错误，而不是空白', async () => {
-    installEngine({
-      open: async () => {
-        throw new Error('不是有效的 EPUB')
-      },
-    })
+    installEngine({ openError: new Error('不是有效的 EPUB') })
     renderReader()
 
     expect(await screen.findByText('不是有效的 EPUB')).toBeInTheDocument()
   })
+})
 
-  it('卸载时销毁引擎，避免 iframe 与监听器泄漏', async () => {
-    const { destroy } = installEngine()
+describe('ReaderPage — 位置记忆', () => {
+  it('打开时把上次的 CFI 交给引擎', async () => {
+    getProgressMock.mockResolvedValue({
+      bookId: 'b1',
+      cfi: 'epubcfi(/6/4!/4/2/2)',
+      percentage: 0.42,
+      updatedAt: 1,
+    })
+    const { open } = installEngine()
+    renderReader()
+
+    await screen.findByRole('button', { name: '下一页' })
+    expect(open).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ initialCfi: 'epubcfi(/6/4!/4/2/2)' }),
+    )
+  })
+
+  it('位置失效时提示已跳到开头', async () => {
+    getProgressMock.mockResolvedValue({
+      bookId: 'b1',
+      cfi: 'epubcfi(/6/4!/4/2/2)',
+      percentage: 0.42,
+      updatedAt: 1,
+    })
+    installEngine({ resumed: false })
+    renderReader()
+
+    expect(await screen.findByText(/上次的阅读位置已失效/)).toBeInTheDocument()
+  })
+
+  it('首次打开（无历史）不提示', async () => {
+    installEngine()
+    renderReader()
+
+    await screen.findByRole('button', { name: '下一页' })
+    expect(screen.queryByText(/上次的阅读位置已失效/)).toBeNull()
+  })
+
+  it('位置变化后写入进度，包含 CFI 与百分比', async () => {
+    const { emitLocation } = installEngine()
+    renderReader()
+
+    await screen.findByRole('button', { name: '下一页' })
+    emitLocation({ cfi: 'epubcfi(/6/6!/4/2)', percentage: 0.5, chapterLabel: '第二章 继续' })
+
+    await waitFor(() => expect(putProgressMock).toHaveBeenCalled())
+    expect(putProgressMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bookId: 'b1',
+        cfi: 'epubcfi(/6/6!/4/2)',
+        percentage: 0.5,
+        chapterLabel: '第二章 继续',
+      }),
+    )
+  })
+
+  it('卸载时销毁引擎并落库待写入的进度', async () => {
+    const { destroy, emitLocation } = installEngine()
     const { unmount } = renderReader()
 
     await screen.findByRole('button', { name: '下一页' })
+    emitLocation({ cfi: 'epubcfi(/6/6!/4/2)', percentage: 0.5 })
     unmount()
 
+    await waitFor(() => expect(putProgressMock).toHaveBeenCalled())
     expect(destroy).toHaveBeenCalled()
+  })
+})
+
+describe('ReaderPage — 目录', () => {
+  it('有目录时可打开，点击条目跳转并关闭面板', async () => {
+    const { display } = installEngine({ toc })
+    renderReader()
+
+    fireEvent.click(await screen.findByRole('button', { name: '目录' }))
+    expect(screen.getByRole('dialog', { name: '目录' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('第二章 继续'))
+
+    expect(display).toHaveBeenCalledWith('text/ch2.xhtml')
+    expect(screen.queryByRole('dialog', { name: '目录' })).toBeNull()
+  })
+
+  it('没有目录时按钮禁用', async () => {
+    installEngine({ toc: [] })
+    renderReader()
+
+    const button = await screen.findByRole('button', { name: '目录' })
+    expect(button).toBeDisabled()
   })
 })

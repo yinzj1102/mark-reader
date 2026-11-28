@@ -22,6 +22,12 @@ export interface BookInspection {
 export interface OpenResult {
   toc: TocItem[]
   title: string
+  /**
+   * 是否真的从上次的位置打开了。
+   * 传了 initialCfi 但它已失效（比如换了一版书）时为 false，
+   * 此时已经退回到书的开头，上层应当提示用户。
+   */
+  resumed: boolean
 }
 
 export interface ReaderEngine {
@@ -229,11 +235,23 @@ class EpubReaderEngine implements ReaderEngine {
     const [navigation, metadata] = await Promise.all([book.loaded.navigation, book.loaded.metadata])
     this.toc = toToc(navigation?.toc ?? [])
 
-    await rendition.display(options.initialCfi)
+    // 恢复上次位置：CFI 可能因为换了文件版本而失效，
+    // 失效时必须退回到开头，绝不能因为一次定位失败就卡在空白页。
+    let resumed = false
+    if (options.initialCfi) {
+      try {
+        await rendition.display(options.initialCfi)
+        resumed = true
+      } catch {
+        resumed = false
+      }
+    }
+    if (!resumed) await rendition.display()
+
     // display 之后主题与字号才真正落到视图上
     this.applySettings(options.settings ?? DEFAULT_SETTINGS)
 
-    return { toc: this.toc, title: (metadata?.title ?? '').trim() }
+    return { toc: this.toc, title: (metadata?.title ?? '').trim(), resumed }
   }
 
   async display(cfi: string): Promise<void> {
