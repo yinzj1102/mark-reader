@@ -1,0 +1,56 @@
+# 马克阅读
+
+浏览器里的 EPUB 阅读器。第一版只做一件事：**导入一本书，读完它，下次打开还在原处。**
+
+- 技术方案：[docs/技术方案.md](docs/技术方案.md)
+- 仓库约束：[AGENTS.md](AGENTS.md)（每次改动必须提交 commit，且必须附带并跑通测试）
+
+## 当前进度
+
+**M0（能读）已完成**：
+
+- Vite + React + TypeScript 工程，`dev` / `build` / `test` / `typecheck` 全部可用
+- 数据层：书籍、进度、阅读设置的 IndexedDB 存取（`src/core/`）
+- 书籍指纹：SHA-256 去重，非安全上下文自动降级
+- 导入：文件选择 + 拖拽，提取书名 / 作者 / 封面
+- 书库页：封面网格、空状态、移除书籍
+- 阅读页：epubjs 分页渲染，书内容隔离在 iframe 内且禁用脚本、注入 CSP
+- 测试：44 个用例（数据层、导入、目录匹配、页面渲染、架构边界）
+
+**下一步（M1）**：目录跳转、位置记忆、字号 / 行距 / 主题、翻页交互、Playwright 端到端。
+
+## 常用命令
+
+```bash
+npm install          # 安装依赖
+npm run dev          # 本地开发（默认 http://localhost:5173）
+npm run test         # 单元测试
+npm run typecheck    # 类型检查
+npm run build        # 生产构建
+node tests/fixtures/make-fixture.mjs   # 重新生成测试用最小 EPUB
+```
+
+## 数据存在哪里
+
+书籍、进度、设置都保存在浏览器的 **IndexedDB**（库名 `mark-reader`）。
+
+> 清空浏览器站点数据 = 书库清空。M0 不提供导出备份，这是纯 Web 形态的已知代价，
+> 已记录在技术方案的风险表中；备份功能列入 P1。
+
+## 已知限制
+
+- 只支持标准无 DRM 的 EPUB 2 / 3，不支持 PDF / MOBI / AZW3
+- 只有分页阅读，没有滚动模式
+- 单机，无账号、无云同步
+- 无高亮、笔记、全文搜索
+
+## 受限环境下的安装说明
+
+若 `npm install` 报 `spawn EPERM`（受限沙箱禁止 npm 派生子进程执行 `postinstall`），改用：
+
+```bash
+npm install --ignore-scripts --no-fund --no-audit
+```
+
+若缓存目录不在可写范围，追加 `--cache ./.npm-cache`。测试使用 `threads` 池运行
+（见 `vitest.config.ts`），同样是为了避开子进程限制。
