@@ -15,7 +15,14 @@
 - 导入：文件选择 + 拖拽，提取书名 / 作者 / 封面
 - 书库页：封面网格、空状态、移除书籍
 - 阅读页：epubjs 分页渲染，书内容隔离在 iframe 内且禁用脚本、注入 CSP
-- 测试：44 个用例（数据层、导入、目录匹配、页面渲染、架构边界）
+- 测试：59 个用例（数据层、导入、目录匹配、安全加固、页面渲染与翻页、架构边界）
+
+**M0 已在真实浏览器验证通过**（Chrome 158，文字版 EPUB）：导入 → 书库 → 打开 → 左右点击区与方向键翻页均正常。
+
+控制台会常驻两条无害日志，属预期行为：
+
+- `Permissions policy violation: unload is not allowed` —— epubjs 内部注册 unload 监听所致；
+- `Blocked script execution ... 'allow-scripts' permission is not set` —— 沙箱正在拦截书内脚本，是安全防护生效的证据。
 
 **下一步（M1）**：目录跳转、位置记忆、字号 / 行距 / 主题、翻页交互、Playwright 端到端。
 
