@@ -196,7 +196,7 @@ class EpubReaderEngine implements ReaderEngine {
     options: { initialCfi?: string; settings?: ReaderSettings } = {},
   ): Promise<OpenResult> {
     if (file.size > MAX_FILE_BYTES) throw new BookImportError('TOO_LARGE')
-    this.destroy()
+    this.teardown()
 
     const bytes = await file.arrayBuffer()
     let book: EpubBook
@@ -290,8 +290,12 @@ class EpubReaderEngine implements ReaderEngine {
     }
   }
 
-  destroy(): void {
-    this.listeners.clear()
+  /**
+   * 只拆掉渲染相关的资源，保留订阅者。
+   * open() 必须先调用它：如果这里顺手清空 listeners，
+   * 上层在 open 之前注册的位置监听会被静默丢掉（曾导致进度与章节名不显示）。
+   */
+  private teardown(): void {
     this.lastLocation = null
     this.toc = []
     this.spineLength = 0
@@ -315,6 +319,11 @@ class EpubReaderEngine implements ReaderEngine {
       }
       this.book = null
     }
+  }
+
+  destroy(): void {
+    this.listeners.clear()
+    this.teardown()
   }
 
   private handleRelocated = (payload: EpubLocationEvent): void => {
